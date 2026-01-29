@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sonyan.file.mapper.FileChunkMapper">
+
+    <select id="selectUploadedChunkIndexes" resultType="java.lang.Integer">
+        SELECT chunk_index
+        FROM file_chunk
+        WHERE file_hash = #{fileHash}
+          AND storage_type = #{storageType}
+          AND status = 1
+        ORDER BY chunk_index
+    </select>
+
+</mapper>

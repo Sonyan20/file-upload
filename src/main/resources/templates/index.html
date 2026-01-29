@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大文件分片上传系统</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://unpkg.com/spark-md5@3.0.2/spark-md5.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+
+        .upload-area {
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            background: #f8f9ff;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 20px;
+        }
+
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f0f2ff;
+        }
+
+        .upload-area.dragover {
+            border-color: #764ba2;
+            background: #e8ebff;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .upload-text {
+            color: #666;
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        .upload-hint {
+            color: #999;
+            font-size: 14px;
+            margin-bottom: 12px;
+        }
+
+        .upload-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn-upload {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            background: #667eea;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .btn-upload:hover {
+            background: #5568d3;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .storage-selector {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .storage-selector label {
+            font-weight: 500;
+            color: #333;
+        }
+
+        .storage-selector select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .file-list-actions {
+            margin-top: 20px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .file-list-summary {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .file-list {
+            margin-top: 0;
+        }
+
+        .file-item {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            border: 1px solid #e9ecef;
+        }
+
+        .file-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .file-name {
+            font-weight: 500;
+            color: #333;
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .file-size {
+            color: #666;
+            font-size: 14px;
+            margin-left: 10px;
+        }
+
+        .file-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: #e9ecef;
+            color: #666;
+        }
+
+        .file-status.uploading {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .file-status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .file-status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            border-radius: 4px;
+        }
+
+        .progress-text {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        .file-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .file-url {
+            margin-top: 10px;
+            padding: 10px;
+            background: #e9ecef;
+            border-radius: 4px;
+            word-break: break-all;
+            font-size: 12px;
+        }
+
+        .file-url a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .file-url a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="container">
+            <h1>📁 大文件分片上传系统</h1>
+
+            <div class="storage-selector">
+                <label>存储类型：</label>
+                <select v-model="storageType">
+                    <option value="local">本地存储</option>
+                    <option value="oss">OSS存储</option>
+                    <option value="minio">MinIO存储</option>
+                </select>
+            </div>
+
+            <div 
+                class="upload-area" 
+                :class="{ 'dragover': isDragover }"
+                @dragover.prevent="isDragover = true"
+                @dragleave.prevent="isDragover = false"
+                @drop.prevent="handleDrop"
+            >
+                <div class="upload-icon">📤</div>
+                <div class="upload-text">点击或拖拽文件/文件夹到此处上传</div>
+                <div class="upload-hint">支持大文件分片上传、断点续传、秒传；支持整个文件夹上传</div>
+                <div class="upload-buttons">
+                    <button type="button" class="btn-upload" @click.stop="triggerFileInput">选择文件</button>
+                    <button type="button" class="btn-upload" @click.stop="triggerFolderInput">选择文件夹</button>
+                </div>
+            </div>
+
+            <input 
+                type="file" 
+                ref="fileInput" 
+                @change="handleFileSelect" 
+                multiple
+                style="display: none"
+            />
+            <input 
+                type="file" 
+                ref="folderInput" 
+                @change="handleFolderSelect" 
+                multiple
+                webkitdirectory
+                directory
+                style="display: none"
+            />
+
+            <div class="file-list-actions" v-if="files.length > 0 && hasPendingFiles">
+                <button type="button" class="btn-primary" @click="uploadAllPending">全部开始上传</button>
+                <span class="file-list-summary">共 {{ files.length }} 个文件，{{ pendingCount }} 个待上传</span>
+            </div>
+
+            <div class="file-list" v-if="files.length > 0">
+                <div v-for="file in files" :key="file.id" class="file-item">
+                    <div class="file-header">
+                        <div class="file-name" :title="file.relativePath || file.name">{{ file.displayName || file.name }}</div>
+                        <div class="file-size">{{ formatFileSize(file.size) }}</div>
+                        <div class="file-status" :class="file.status">
+                            {{ getStatusText(file.status) }}
+                        </div>
+                    </div>
+
+                    <div class="progress-bar" v-if="file.status === 'uploading'">
+                        <div class="progress-fill" :style="{ width: file.progress + '%' }"></div>
+                    </div>
+                    <div class="progress-text" v-if="file.status === 'uploading'">
+                        已上传: {{ file.uploadedChunks }}/{{ file.totalChunks }} 分片 ({{ file.progress }}%)
+                    </div>
+
+                    <div class="file-url" v-if="file.url">
+                        <strong>文件地址：</strong>
+                        <a :href="file.url" target="_blank">{{ file.url }}</a>
+                    </div>
+
+                    <div class="file-actions">
+                        <button 
+                            v-if="file.status === 'pending' || file.status === 'error'"
+                            class="btn-primary" 
+                            @click="uploadFile(file)"
+                            :disabled="file.status === 'uploading'"
+                        >
+                            开始上传
+                        </button>
+                        <button 
+                            v-if="file.status === 'uploading'"
+                            class="btn-danger" 
+                            @click="cancelUpload(file)"
+                        >
+                            取消上传
+                        </button>
+                        <button 
+                            v-if="file.status === 'success'"
+                            class="btn-success" 
+                            @click="copyUrl(file.url)"
+                        >
+                            复制链接
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    storageType: 'local',
+                    isDragover: false,
+                    files: [],
+                    fileIdCounter: 0,
+                    apiBaseUrl: 'http://localhost:8080/api/file'
+                };
+            },
+            computed: {
+                hasPendingFiles() {
+                    return this.files.some(f => f.status === 'pending' || f.status === 'error');
+                },
+                pendingCount() {
+                    return this.files.filter(f => f.status === 'pending' || f.status === 'error').length;
+                }
+            },
+            methods: {
+                triggerFileInput() {
+                    this.$refs.fileInput.click();
+                },
+                triggerFolderInput() {
+                    this.$refs.folderInput.click();
+                },
+                handleFileSelect(event) {
+                    const selectedFiles = Array.from(event.target.files || []);
+                    this.addFiles(selectedFiles, false);
+                    event.target.value = '';
+                },
+                handleFolderSelect(event) {
+                    const selectedFiles = Array.from(event.target.files || []);
+                    this.addFiles(selectedFiles, true);
+                    event.target.value = '';
+                },
+                handleDrop(event) {
+                    this.isDragover = false;
+                    const items = event.dataTransfer.items;
+                    if (items && Array.from(items).some(item => item.webkitGetAsEntry && item.webkitGetAsEntry().isDirectory)) {
+                        this.readFolderEntries(Array.from(items));
+                    } else {
+                        const droppedFiles = Array.from(event.dataTransfer.files);
+                        this.addFiles(droppedFiles, false);
+                    }
+                },
+                readFolderEntries(items) {
+                    const readAllEntries = (dirReader) => {
+                        return new Promise((resolve, reject) => {
+                            const entries = [];
+                            const readNext = () => {
+                                dirReader.readEntries(batch => {
+                                    if (batch.length === 0) {
+                                        resolve(entries);
+                                        return;
+                                    }
+                                    entries.push(...batch);
+                                    readNext();
+                                }, reject);
+                            };
+                            readNext();
+                        });
+                    };
+                    const readEntry = (entry, path = '') => {
+                        return new Promise((resolve, reject) => {
+                            if (entry.isFile) {
+                                entry.file(file => {
+                                    file.relativePath = path ? path + '/' + file.name : file.name;
+                                    resolve([file]);
+                                }, reject);
+                            } else if (entry.isDirectory) {
+                                const dirReader = entry.createReader();
+                                const dirPath = path ? path + '/' + entry.name : entry.name;
+                                readAllEntries(dirReader).then(entries => {
+                                    Promise.all(entries.map(e => readEntry(e, dirPath)))
+                                        .then(results => resolve(results.flat()))
+                                        .catch(reject);
+                                }, reject);
+                            } else {
+                                resolve([]);
+                            }
+                        });
+                    };
+                    Promise.all(items.map(item => {
+                        const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+                        if (!entry) return Promise.resolve([]);
+                        return readEntry(entry);
+                    })).then(results => {
+                        const allFiles = results.flat();
+                        if (allFiles.length) this.addFiles(allFiles, true);
+                    }).catch(err => console.error('读取文件夹失败', err));
+                },
+                addFiles(fileList, fromFolder) {
+                    fileList.forEach(file => {
+                        const relativePath = file.webkitRelativePath || file.relativePath || '';
+                        const displayName = fromFolder && relativePath ? relativePath : file.name;
+                        this.files.push({
+                            id: this.fileIdCounter++,
+                            file: file,
+                            name: file.name,
+                            displayName: displayName,
+                            relativePath: relativePath || null,
+                            size: file.size,
+                            hash: null,
+                            totalChunks: 0,
+                            chunkSize: 5 * 1024 * 1024, // 5MB
+                            uploadedChunks: 0,
+                            progress: 0,
+                            status: 'pending',
+                            url: null,
+                            controller: null
+                        });
+                    });
+                },
+                async uploadFile(fileItem) {
+                    try {
+                        fileItem.status = 'uploading';
+                        
+                        // 计算文件hash（用于秒传和断点续传）
+                        if (!fileItem.hash) {
+                            fileItem.hash = await this.calculateFileHash(fileItem.file);
+                        }
+
+                        // 计算总分片数
+                        fileItem.totalChunks = Math.ceil(fileItem.file.size / fileItem.chunkSize);
+
+                        // 检查文件（秒传和断点续传）
+                        let checkResult = await this.checkFile(fileItem);
+                        
+                        // 确保checkResult不为null
+                        if (!checkResult) {
+                            console.error('检查文件返回null，使用默认值');
+                            checkResult = { needUpload: true, uploadedChunks: [] };
+                        }
+                        
+                        if (checkResult.needUpload === false) {
+                            // 秒传成功
+                            fileItem.status = 'success';
+                            fileItem.url = checkResult.fileUrl;
+                            fileItem.progress = 100;
+                            return;
+                        }
+
+                        // 断点续传：跳过已上传的分片
+                        const uploadedChunks = checkResult.uploadedChunks || [];
+                        fileItem.uploadedChunks = uploadedChunks.length;
+
+                        // 创建AbortController用于取消上传
+                        fileItem.controller = new AbortController();
+
+                        // 上传所有分片
+                        for (let i = 0; i < fileItem.totalChunks; i++) {
+                            if (fileItem.controller.signal.aborted) {
+                                throw new Error('上传已取消');
+                            }
+
+                            // 跳过已上传的分片
+                            if (uploadedChunks.includes(i)) {
+                                continue;
+                            }
+
+                            const start = i * fileItem.chunkSize;
+                            const end = Math.min(start + fileItem.chunkSize, fileItem.file.size);
+                            const chunk = fileItem.file.slice(start, end);
+
+                            await this.uploadChunk(fileItem, i, chunk);
+                            
+                            fileItem.uploadedChunks++;
+                            fileItem.progress = Math.round((fileItem.uploadedChunks / fileItem.totalChunks) * 100);
+                        }
+
+                        // 合并文件
+                        const fileUrl = await this.mergeFile(fileItem);
+                        fileItem.url = fileUrl;
+                        fileItem.status = 'success';
+                        fileItem.progress = 100;
+
+                    } catch (error) {
+                        console.error('上传失败:', error);
+                        fileItem.status = 'error';
+                        if (error.message !== '上传已取消') {
+                            alert('上传失败: ' + error.message);
+                        }
+                    } finally {
+                        fileItem.controller = null;
+                    }
+                },
+                async calculateFileHash(file) {
+                    return new Promise((resolve, reject) => {
+                        const spark = new SparkMD5.ArrayBuffer();
+                        const fileReader = new FileReader();
+                        const chunkSize = 2 * 1024 * 1024; // 2MB chunks for hashing
+                        let currentChunk = 0;
+                        const chunks = Math.ceil(file.size / chunkSize);
+
+                        fileReader.onload = function(e) {
+                            spark.append(e.target.result);
+                            currentChunk++;
+
+                            if (currentChunk < chunks) {
+                                loadNext();
+                            } else {
+                                resolve(spark.end());
+                            }
+                        };
+
+                        fileReader.onerror = function() {
+                            reject(new Error('文件读取失败'));
+                        };
+
+                        function loadNext() {
+                            const start = currentChunk * chunkSize;
+                            const end = Math.min(start + chunkSize, file.size);
+                            fileReader.readAsArrayBuffer(file.slice(start, end));
+                        }
+
+                        loadNext();
+                    });
+                },
+                async checkFile(fileItem) {
+                    try {
+                        const response = await axios.post(this.apiBaseUrl + '/check', {
+                            fileHash: fileItem.hash,
+                            fileName: fileItem.name,
+                            fileSize: fileItem.size,
+                            storageType: this.storageType
+                        });
+                        
+                        // 检查响应是否成功
+                        if (response.data && response.data.code === 200 && response.data.data) {
+                            return response.data.data;
+                        } else {
+                            // 响应失败或data为null，返回默认值
+                            console.warn('检查文件响应异常:', response.data);
+                            return { needUpload: true, uploadedChunks: [] };
+                        }
+                    } catch (error) {
+                        console.error('检查文件失败:', error);
+                        // 返回默认值，确保可以继续上传
+                        return { needUpload: true, uploadedChunks: [] };
+                    }
+                },
+                async uploadChunk(fileItem, chunkIndex, chunk) {
+                    const formData = new FormData();
+                    formData.append('fileHash', fileItem.hash);
+                    formData.append('fileName', fileItem.name);
+                    formData.append('fileSize', fileItem.size);
+                    formData.append('chunkIndex', chunkIndex);
+                    formData.append('chunkSize', chunk.size);
+                    formData.append('totalChunks', fileItem.totalChunks);
+                    formData.append('storageType', this.storageType);
+                    formData.append('chunk', chunk);
+
+                    const response = await axios.post(this.apiBaseUrl + '/chunk', formData, {
+                        signal: fileItem.controller?.signal,
+                        headers: {
+                            'Content-Type': 'multipart/form-data'
+                        }
+                    });
+
+                    if (response.data.code !== 200) {
+                        throw new Error(response.data.message || '分片上传失败');
+                    }
+                },
+                async mergeFile(fileItem) {
+                    const response = await axios.post(this.apiBaseUrl + '/merge', {
+                        fileHash: fileItem.hash,
+                        fileName: fileItem.name,
+                        fileSize: fileItem.size,
+                        totalChunks: fileItem.totalChunks,
+                        storageType: this.storageType
+                    });
+
+                    if (response.data.code !== 200) {
+                        throw new Error(response.data.message || '文件合并失败');
+                    }
+
+                    return response.data.data;
+                },
+                cancelUpload(fileItem) {
+                    if (fileItem.controller) {
+                        fileItem.controller.abort();
+                        fileItem.status = 'error';
+                    }
+                },
+                async uploadAllPending() {
+                    const pending = this.files.filter(f => f.status === 'pending' || f.status === 'error');
+                    for (const fileItem of pending) {
+                        await this.uploadFile(fileItem);
+                    }
+                },
+                copyUrl(url) {
+                    navigator.clipboard.writeText(url).then(() => {
+                        alert('链接已复制到剪贴板');
+                    }).catch(() => {
+                        alert('复制失败，请手动复制');
+                    });
+                },
+                formatFileSize(bytes) {
+                    if (bytes < 1024) return bytes + ' B';
+                    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
+                    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+                    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+                },
+                getStatusText(status) {
+                    const statusMap = {
+                        'pending': '等待上传',
+                        'uploading': '上传中',
+                        'success': '上传成功',
+                        'error': '上传失败'
+                    };
+                    return statusMap[status] || status;
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
