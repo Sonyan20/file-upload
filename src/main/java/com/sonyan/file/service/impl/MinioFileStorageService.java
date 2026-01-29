@@ -2,6 +2,7 @@ package com.sonyan.file.service.impl;
 
 import com.sonyan.file.config.FileUploadConfig;
 import com.sonyan.file.service.FileStorageService;
+import com.sonyan.file.util.FileUtil;
 import io.minio.*;
 import io.minio.http.Method;
 import lombok.extern.slf4j.Slf4j;
@@ -204,13 +205,6 @@ public class MinioFileStorageService implements FileStorageService {
     }
 
     private String getFileExtension(String fileName) {
-        if (fileName == null || fileName.isEmpty()) {
-            return "";
-        }
-        int lastDotIndex = fileName.lastIndexOf('.');
-        if (lastDotIndex == -1 || lastDotIndex == fileName.length() - 1) {
-            return "";
-        }
-        return fileName.substring(lastDotIndex + 1);
+        return FileUtil.getFileExtension(fileName);
     }
 }
